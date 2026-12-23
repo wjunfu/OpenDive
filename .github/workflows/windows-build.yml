@@ -37,7 +37,7 @@ jobs:
           $env:PATH = "D:\a\_temp\msys64\ucrt64\bin;C:\msys64\ucrt64\bin;$env:PATH"
           gcc --version
           go version
-          go test -v ./model/...
+          go test -v ./model/... ./capture/... ./command/...
           go run ./build
 
       - name: Package portable zip with 1-click launchers

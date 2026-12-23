@@ -13,8 +13,10 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -110,12 +112,26 @@ func main() {
 		signal.Reset() // a second ctrl+c ends OpenDive at once
 		quit()
 	}()
+	cfgPath := filepath.Join(home, ".opendive", "config")
+	logPath := filepath.Join(home, ".opendive", "opendive.log")
 	tray.Run(tray.Menu{
 		Type:   func(s string) { loop.Typed(s) },
 		Stop:   func() { loop.StopTasks() },
 		Listen: lis,
 		Clear:  func() { ov.Clear("") },
 		Quit:   quit,
+		Model:  *modelName,
+		SwitchModel: func(newModel string) {
+			if err := setConfigModel(cfgPath, newModel); err != nil {
+				fmt.Fprintln(os.Stderr, "opendive: switch model failed:", err)
+				return
+			}
+			if exe, err := os.Executable(); err == nil {
+				_ = exec.Command(exe).Start()
+			}
+			quit()
+		},
+		OpenLog: func() { openLogFile(logPath) },
 	}, func() {
 		if !tray.Grants() {
 			quit()
@@ -274,6 +290,58 @@ func config(path string) (key string) {
 		}
 	}
 	return key
+}
+
+// setConfigModel updates or appends the "model <id>" line in ~/.opendive/config
+// while preserving all other lines intact without printing or altering credentials.
+func setConfigModel(path, modelID string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	var lines []string
+	if b, err := os.ReadFile(path); err == nil {
+		lines = strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n")
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	replaced := false
+	var out []string
+	for _, ln := range lines {
+		trimmed := strings.TrimSpace(ln)
+		name, _, _ := strings.Cut(trimmed, " ")
+		if name == "model" {
+			if !replaced {
+				out = append(out, "model "+modelID)
+				replaced = true
+			}
+			continue
+		}
+		if trimmed != "" || len(out) > 0 {
+			out = append(out, ln)
+		}
+	}
+	if !replaced {
+		out = append(out, "model "+modelID)
+	}
+	content := strings.TrimRight(strings.Join(out, "\n"), "\n") + "\n"
+	return os.WriteFile(path, []byte(content), 0o600)
+}
+
+func openLogFile(logPath string) {
+	target := logPath
+	if _, err := os.Stat(target); err != nil {
+		target = filepath.Dir(logPath)
+		_ = os.MkdirAll(target, 0o755)
+	}
+	if runtime.GOOS == "windows" {
+		if st, err := os.Stat(target); err == nil && !st.IsDir() {
+			_ = exec.Command("notepad.exe", target).Start()
+		} else {
+			_ = exec.Command("explorer.exe", target).Start()
+		}
+		return
+	}
+	_ = exec.Command("open", target).Start()
 }
 
 // params are the preset's at the effort named, or the lowest it has, and at

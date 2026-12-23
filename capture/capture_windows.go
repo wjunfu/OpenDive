@@ -212,6 +212,7 @@ func (d *dup) frame(width int, rects []int32) {
 	at := time.Now()
 	h := width * d.h / d.w
 	src := unsafe.Slice((*byte)(unsafe.Pointer(m.Data)), int(m.RowPitch)*d.h)
+	UpdateRawBGRA(at, d.w, d.h, int(m.RowPitch), width, h, src)
 	img := scale(src, d.w, d.h, int(m.RowPitch), width, h)
 	d.ctx.call(15, uintptr(d.staging), 0) // Unmap
 	k := float64(width) / float64(d.w)

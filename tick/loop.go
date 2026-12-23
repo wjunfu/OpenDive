@@ -29,6 +29,7 @@ type Tick struct {
 	N          int
 	Start, End time.Time
 	Frames     []capture.Frame
+	Zooms      []ZoomFrame
 	Words      []speech.Words
 	Lines      []string // for the model as they are: typed, did, error, user input, search
 	Asked      bool     // the user typed or spoke
@@ -84,6 +85,7 @@ func New(m *model.Model, l *log.Log, env *command.Env, state func(bool), failed 
 	env.Cut = func() <-chan struct{} { lp.mu.Lock(); defer lp.mu.Unlock(); return lp.cut }
 	env.Memory = lp.memoryVerb
 	env.Line = lp.Line
+	env.Zoom = lp.Zoom
 	return lp
 }
 
@@ -93,6 +95,14 @@ func (l *Loop) Frame(f capture.Frame) {
 	l.raw.Frames = append(l.raw.Frames, f)
 	close(l.changed)
 	l.changed = make(chan struct{})
+	l.mu.Unlock()
+}
+
+// Zoom queues a one-shot native-resolution local crop for the next tick
+// without changing the global frame coordinate space or overwriting lastJPG.
+func (l *Loop) Zoom(jpeg []byte, meta string) {
+	l.mu.Lock()
+	l.raw.Zooms = append(l.raw.Zooms, ZoomFrame{JPEG: jpeg, Meta: meta})
 	l.mu.Unlock()
 }
 
@@ -272,6 +282,9 @@ func (l *Loop) send(ctx context.Context, q []*Processed) {
 		parts = append(parts, model.Part{Text: strings.Join(append([]string{fmt.Sprintf("tick +%.2fs", p.End.Sub(l.Log.Start).Seconds())}, p.Text...), "\n")})
 		for _, j := range p.JPEGs {
 			parts, l.lastJPG = append(parts, model.Part{JPEG: j}), j
+		}
+		for _, z := range p.Zooms {
+			parts = append(parts, model.Part{Text: z.Meta}, model.Part{JPEG: z.JPEG})
 		}
 	}
 	if slices.ContainsFunc(q, func(p *Processed) bool { return p.Asked }) {

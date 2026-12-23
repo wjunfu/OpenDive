@@ -36,6 +36,18 @@ func sh(c Cmd, e *Env) error {
 	if strings.TrimSpace(script) == "" {
 		return fmt.Errorf("want sh CMD, or sh << then lines then end")
 	}
+	if risky, reason := NeedsShellConfirmation(script); risky {
+		confirmFn := confirmShellDefault
+		if e != nil && e.ConfirmShell != nil {
+			confirmFn = e.ConfirmShell
+		}
+		if !confirmFn(script, reason) {
+			if e != nil && e.Line != nil {
+				e.Line(fmt.Sprintf("sh cancelled: user declined confirmation (%s): %s", reason, name))
+			}
+			return fmt.Errorf("user declined confirmation (%s)", reason)
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), shTimeout)
 	cmd := shell(ctx, script)
 	out := &capped{}

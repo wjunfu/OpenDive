@@ -9,6 +9,12 @@ import (
 	"unicode"
 )
 
+// ZoomFrame is a one-shot native-resolution local crop attached to a tick.
+type ZoomFrame struct {
+	JPEG []byte
+	Meta string
+}
+
 // Processed is a tick as the model gets it: its lines and its frame, if any.
 type Processed struct {
 	N                int
@@ -16,13 +22,14 @@ type Processed struct {
 	Text             []string
 	Asked            bool
 	JPEGs            [][]byte
+	Zooms            []ZoomFrame
 	ref              *image.RGBA // the newest frame given to the model as of this tick
 	heard            string      // the utterance as of this tick: the model has these words
 	final            bool
 }
 
 // Empty is a tick with nothing for the model.
-func (p *Processed) Empty() bool { return len(p.Text) == 0 && len(p.JPEGs) == 0 }
+func (p *Processed) Empty() bool { return len(p.Text) == 0 && len(p.JPEGs) == 0 && len(p.Zooms) == 0 }
 
 // process turns a tick into what the model gets; prev is the tick before it.
 // This is the one knob that cuts what is sent. Today: frames at fps (the
@@ -30,7 +37,7 @@ func (p *Processed) Empty() bool { return len(p.Text) == 0 && len(p.JPEGs) == 0 
 // given beyond noise; the words heard since the last tick, incomplete as they are; and the
 // tick's lines as they are.
 func process(t Tick, prev *Processed) *Processed {
-	p := &Processed{N: t.N, Start: t.Start, End: t.End, Text: t.Lines, Asked: t.Asked}
+	p := &Processed{N: t.N, Start: t.Start, End: t.End, Text: t.Lines, Asked: t.Asked, Zooms: t.Zooms}
 	if prev != nil {
 		p.ref, p.heard, p.final = prev.ref, prev.heard, prev.final
 	}
