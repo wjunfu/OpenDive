@@ -44,7 +44,7 @@ open APP
 window move APP X,Y[,W,H]    window resize APP W,H    window min APP    window focus APP
 sh CMD                                 runs CMD in `+shellName+` in the background (stopped after 60 s); its result comes as a sh line
 sh <<                                  the lines up to a line "end" are one script, run when end arrives
-zoom X,Y,W,H                           one-shot native-resolution crop of a small region (< 75% of frame) for reading small text or dense controls; does not change global coordinates, mouse, or windows
+zoom X,Y,W,H                           one-shot native-resolution crop of a small region (< 75%% of frame) for reading small text or dense controls; does not change global coordinates, mouse, or windows
 rect X1,Y1,X2,Y2    circle X,Y,R    arc X,Y,R,START,END    line X1,Y1,X2,Y2    arrow X1,Y1,X2,Y2    polyline X1,Y1 X2,Y2 ...
 pen X1,Y1 X2,Y2 ...    marker X1,Y1 X2,Y2 ...    eraser X1,Y1 X2,Y2 ...
 write X,Y : TEXT                       handwriting; X,Y is its top left

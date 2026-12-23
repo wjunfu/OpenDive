@@ -38,7 +38,9 @@ jobs:
           gcc --version
           go version
           go test -v ./model/... ./capture/... ./command/...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go run ./build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Package portable zip with 1-click launchers
         shell: pwsh
