@@ -28,11 +28,14 @@ func init() { runtime.LockOSThread() } // AppKit runs on the main thread
 // ctrl+opt+space toggles listening (cmd+d in the field too), ctrl+space or
 // ctrl+opt+return opens the typing field, whose stop button calls Stop.
 type Menu struct {
-	Type   func(text string)
-	Stop   func()
-	Listen func(on bool)
-	Clear  func()
-	Quit   func()
+	Type        func(text string)
+	Stop        func()
+	Listen      func(on bool)
+	Clear       func()
+	Quit        func()
+	Model       string
+	SwitchModel func(modelID string)
+	OpenLog     func()
 }
 
 var menu Menu

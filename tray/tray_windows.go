@@ -22,11 +22,14 @@ func init() { runtime.LockOSThread() } // the tray's window lives on the main th
 // ctrl+alt+space toggles listening (ctrl+d in the field too), ctrl+space or
 // ctrl+alt+return opens the typing field, whose stop button calls Stop.
 type Menu struct {
-	Type   func(text string)
-	Stop   func()
-	Listen func(on bool)
-	Clear  func()
-	Quit   func()
+	Type        func(text string)
+	Stop        func()
+	Listen      func(on bool)
+	Clear       func()
+	Quit        func()
+	Model       string
+	SwitchModel func(modelID string)
+	OpenLog     func()
 }
 
 var menu Menu
@@ -388,6 +391,23 @@ func popMenu() {
 	pAppendMenu.Call(m, off|check, 2, wstr("Listening  (ctrl+alt+space)"))
 	pAppendMenu.Call(m, off, 3, wstr("Clear drawings"))
 	pAppendMenu.Call(m, off, 4, wstr("Stop all tasks  (esc esc)"))
+	if menu.SwitchModel != nil || menu.OpenLog != nil {
+		pAppendMenu.Call(m, 0x800, 0, 0) // separator
+	}
+	if menu.SwitchModel != nil {
+		cur := strings.ToLower(strings.TrimSpace(menu.Model))
+		cgCheck, agyCheck := uintptr(0), uintptr(0)
+		if strings.HasPrefix(cur, "chatgpt/") {
+			cgCheck = 0x8 // MF_CHECKED
+		} else if cur == "agy" || strings.HasPrefix(cur, "agy/") || strings.HasPrefix(cur, "antigravity/") {
+			agyCheck = 0x8 // MF_CHECKED
+		}
+		pAppendMenu.Call(m, cgCheck, 6, wstr("Model: ChatGPT (restart)"))
+		pAppendMenu.Call(m, agyCheck, 7, wstr("Model: Antigravity agy (restart)"))
+	}
+	if menu.OpenLog != nil {
+		pAppendMenu.Call(m, 0, 8, wstr("Open log  (~/.opendive/opendive.log)"))
+	}
 	pAppendMenu.Call(m, 0x800, 0, 0) // separator
 	pAppendMenu.Call(m, 0, 5, wstr("Quit OpenDive"))
 	var pt [2]int32
@@ -409,6 +429,18 @@ func popMenu() {
 		go menu.Stop()
 	case 5:
 		menu.Quit()
+	case 6:
+		if menu.SwitchModel != nil {
+			go menu.SwitchModel("chatgpt/gpt-6.1-terra")
+		}
+	case 7:
+		if menu.SwitchModel != nil {
+			go menu.SwitchModel("agy/default")
+		}
+	case 8:
+		if menu.OpenLog != nil {
+			go menu.OpenLog()
+		}
 	}
 }
 

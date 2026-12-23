@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Alezander9/OpenDive/capture"
 	"github.com/Alezander9/OpenDive/input"
 	"github.com/Alezander9/OpenDive/overlay"
 )
@@ -43,6 +44,7 @@ open APP
 window move APP X,Y[,W,H]    window resize APP W,H    window min APP    window focus APP
 sh CMD                                 runs CMD in `+shellName+` in the background (stopped after 60 s); its result comes as a sh line
 sh <<                                  the lines up to a line "end" are one script, run when end arrives
+zoom X,Y,W,H                           one-shot native-resolution crop of a small region (< 75%% of frame) for reading small text or dense controls; does not change global coordinates, mouse, or windows
 rect X1,Y1,X2,Y2    circle X,Y,R    arc X,Y,R,START,END    line X1,Y1,X2,Y2    arrow X1,Y1,X2,Y2    polyline X1,Y1 X2,Y2 ...
 pen X1,Y1 X2,Y2 ...    marker X1,Y1 X2,Y2 ...    eraser X1,Y1 X2,Y2 ...
 write X,Y : TEXT                       handwriting; X,Y is its top left
@@ -186,12 +188,14 @@ func group(t string) (Group, bool) {
 // frame pixel. Changed returns a channel closed at the next frame. Memory runs
 // the verbs the loop owns: stop, task, note, memorize, done, search, newcontext.
 type Env struct {
-	Scale   float64
-	Overlay *overlay.Overlay
-	Changed func() <-chan struct{} // closed at the next frame
-	Cut     func() <-chan struct{} // closed at the user's next input
-	Memory  func(c Cmd) error
-	Line    func(s string) // a line for the model's next message
+	Scale        float64
+	Overlay      *overlay.Overlay
+	Changed      func() <-chan struct{}                // closed at the next frame
+	Cut          func() <-chan struct{}                // closed at the user's next input
+	Memory       func(c Cmd) error
+	Line         func(s string)                        // a line for the model's next message
+	Zoom         func(jpeg []byte, meta string)        // one-shot native-resolution local crop
+	ConfirmShell func(script, reason string) bool      // explicit user confirmation for high-risk sh commands
 }
 
 // ErrUnknown is the error of a line that starts with no command word.
@@ -370,6 +374,22 @@ func Run(c Cmd, e *Env) error {
 		if e.Overlay.Select(box, op, dx, dy) == 0 {
 			return fmt.Errorf("no drawing wholly inside the box")
 		}
+	case "zoom":
+		if e.Zoom == nil {
+			return fmt.Errorf("zoom is not available")
+		}
+		var nums []float64
+		for _, g := range c.Groups {
+			nums = append(nums, g.N...)
+		}
+		if len(nums) != 4 {
+			return fmt.Errorf("want zoom X,Y,W,H")
+		}
+		z, err := capture.CropLatest(nums[0], nums[1], nums[2], nums[3])
+		if err != nil {
+			return err
+		}
+		e.Zoom(z.JPEG, capture.FormatZoomMeta(z))
 	case "sh":
 		return sh(c, e)
 	case "stop", "task", "note", "memorize", "done", "dismiss", "search", "newcontext":

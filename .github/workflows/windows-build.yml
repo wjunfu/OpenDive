@@ -1,0 +1,135 @@
+name: Windows Build
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Setup UCRT64 MinGW gcc
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: mingw-w64-ucrt-x86_64-gcc
+
+      - name: Test and build OpenDive for Windows
+        shell: pwsh
+        env:
+          CGO_ENABLED: '1'
+        run: |
+          $env:PATH = "D:\a\_temp\msys64\ucrt64\bin;C:\msys64\ucrt64\bin;$env:PATH"
+          gcc --version
+          go version
+          go test -v ./model/... ./capture/... ./command/...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go run ./build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package portable zip with 1-click launchers
+        shell: pwsh
+        run: |
+          $src = Join-Path $env:LOCALAPPDATA "OpenDive"
+          New-Item -ItemType Directory -Force OpenDive-Windows | Out-Null
+          Copy-Item -Path "$src\*" -Destination "OpenDive-Windows" -Recurse -Force
+          Copy-Item LICENSE, README.md OpenDive-Windows
+
+          $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+          $batChatGPT = @(
+            "@echo off",
+            "chcp 65001 >nul",
+            "cd /d ""%~dp0""",
+            "echo ==========================================",
+            "echo   OpenDive - 登录 ChatGPT 订阅并自动启动",
+            "echo ==========================================",
+            "echo.",
+            "OpenDive.com login chatgpt",
+            "if errorlevel 1 (",
+            "  echo.",
+            "  echo [错误] ChatGPT 登录未完成，请重试。",
+            "  pause",
+            "  exit /b 1",
+            ")",
+            "if not exist ""%USERPROFILE%\.opendive"" mkdir ""%USERPROFILE%\.opendive""",
+            "echo model chatgpt/gpt-6.1-terra> ""%USERPROFILE%\.opendive\config""",
+            "echo.",
+            "echo [成功] 已配置为 ChatGPT 订阅，正在启动 OpenDive...",
+            "echo 快捷键：Ctrl+Space 打字指令 ^| Ctrl+Alt+Space 开关麦 ^| 连按两次 Esc 急停",
+            "start """" ""%~dp0OpenDive.exe""",
+            "timeout /t 3 >nul"
+          ) -join "`r`n"
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) "OpenDive-Windows\1-登录ChatGPT订阅并启动.bat"), $batChatGPT, $utf8NoBom)
+
+          $batAgy = @(
+            "@echo off",
+            "chcp 65001 >nul",
+            "cd /d ""%~dp0""",
+            "echo ==========================================",
+            "echo   OpenDive - 使用反重力 (agy) 并自动启动",
+            "echo ==========================================",
+            "echo.",
+            "OpenDive.com login agy",
+            "if errorlevel 1 (",
+            "  echo.",
+            "  echo [提示] 未检测到已登录的 agy CLI，请先确认本机已安装并登录 Antigravity CLI。",
+            "  pause",
+            "  exit /b 1",
+            ")",
+            "if not exist ""%USERPROFILE%\.opendive"" mkdir ""%USERPROFILE%\.opendive""",
+            "echo model agy/default> ""%USERPROFILE%\.opendive\config""",
+            "echo.",
+            "echo [成功] 已切换为反重力 (agy/default)，正在启动 OpenDive...",
+            "echo 快捷键：Ctrl+Space 打字指令 ^| Ctrl+Alt+Space 开关麦 ^| 连按两次 Esc 急停",
+            "start """" ""%~dp0OpenDive.exe""",
+            "timeout /t 3 >nul"
+          ) -join "`r`n"
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) "OpenDive-Windows\2-使用反重力(agy)并启动.bat"), $batAgy, $utf8NoBom)
+
+          $batStart = @(
+            "@echo off",
+            "chcp 65001 >nul",
+            "cd /d ""%~dp0""",
+            "echo 正在按当前配置启动 OpenDive...",
+            "start """" ""%~dp0OpenDive.exe"""
+          ) -join "`r`n"
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) "OpenDive-Windows\3-直接启动OpenDive.bat"), $batStart, $utf8NoBom)
+
+          $batLog = @(
+            "@echo off",
+            "chcp 65001 >nul",
+            "echo === 当前模型配置 (%USERPROFILE%\.opendive\config) ===",
+            "if exist ""%USERPROFILE%\.opendive\config"" (type ""%USERPROFILE%\.opendive\config"") else (echo 尚未配置，请先双击 1 或 2 脚本)",
+            "echo.",
+            "echo === 最近 40 行运行日志 (%USERPROFILE%\.opendive\opendive.log) ===",
+            "if exist ""%USERPROFILE%\.opendive\opendive.log"" (powershell -NoProfile -Command ""Get-Content -Encoding UTF8 '$env:USERPROFILE\.opendive\opendive.log' -Tail 40"") else (echo 暂无日志文件)",
+            "echo.",
+            "pause"
+          ) -join "`r`n"
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) "OpenDive-Windows\4-查看运行日志.bat"), $batLog, $utf8NoBom)
+
+          Compress-Archive -Path OpenDive-Windows -DestinationPath OpenDive-Windows-x64.zip -Force
+          (Get-FileHash OpenDive-Windows-x64.zip).Hash | Set-Content SHA256.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenDive-Windows
+          path: |
+            OpenDive-Windows-x64.zip
+            SHA256.txt
