@@ -1,0 +1,78 @@
+name: Windows Build
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Setup UCRT64 MinGW gcc
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: mingw-w64-ucrt-x86_64-gcc
+
+      - name: Build OpenDive for Windows
+        shell: pwsh
+        env:
+          CGO_ENABLED: '1'
+        run: |
+          $env:PATH = "D:\a\_temp\msys64\ucrt64\bin;C:\msys64\ucrt64\bin;$env:PATH"
+          gcc --version
+          go version
+          go run ./build
+
+      - name: Package portable zip
+        shell: pwsh
+        run: |
+          $src = Join-Path $env:LOCALAPPDATA "OpenDive"
+          New-Item -ItemType Directory -Force OpenDive-Windows | Out-Null
+          Copy-Item -Path "$src\*" -Destination "OpenDive-Windows" -Recurse -Force
+          Copy-Item LICENSE, README.md OpenDive-Windows
+          @(
+            "OpenDive Windows x64 Portable Guide",
+            "===================================",
+            "1. Open PowerShell in this folder and set a key or log in:",
+            "   .\\OpenDive.com setkey              # OpenAI API key",
+            "   .\\OpenDive.com setkey google       # Gemini API key",
+            "   .\\OpenDive.com setkey anthropic    # Claude API key",
+            "   .\\OpenDive.com setkey deepseek     # DeepSeek API key",
+            "   .\\OpenDive.com login chatgpt       # ChatGPT subscription",
+            "   .\\OpenDive.com login claude-code   # Claude subscription",
+            "",
+            "2. Double-click OpenDive.exe to launch (first launch downloads a 463 MB speech model; you can type meanwhile).",
+            "",
+            "3. Shortcuts:",
+            "   - Ctrl + Space      : type a request",
+            "   - Ctrl + Alt + Space: toggle microphone",
+            "   - Esc Esc           : stop everything",
+            "   - Right-click tray  : quit",
+            "",
+            "Log: ~/.opendive/opendive.log"
+          ) | Set-Content -Encoding UTF8 "OpenDive-Windows\README-QUICKSTART.txt"
+          Compress-Archive -Path OpenDive-Windows -DestinationPath OpenDive-Windows-x64.zip -Force
+          (Get-FileHash OpenDive-Windows-x64.zip).Hash | Set-Content SHA256.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenDive-Windows
+          path: |
+            OpenDive-Windows-x64.zip
+            SHA256.txt
