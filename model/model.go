@@ -101,6 +101,17 @@ func (m *Model) Send(ctx context.Context, parts []Part, line func(string)) (Repl
 			m.add(statefile.System, "text/plain", []byte(p.Text))
 		}
 	}
+	if m.from.agy != nil {
+		text, r, err := m.from.agy.Send(ctx, m.req.Context, line)
+		if text != "" {
+			m.add(statefile.Text, "text/plain", []byte(text))
+		}
+		m.add(statefile.Step, "", nil)
+		if err != nil {
+			return r, m.from.trouble(err.Error())
+		}
+		return r, nil
+	}
 	var r Reply
 	var buf strings.Builder
 	m.req.Created = func() { r.Created = time.Now() }
@@ -207,6 +218,7 @@ type Source struct {
 	Name     string        // the vendor's, as people know it
 	login    bool          // a subscription, not a key
 	key      func() string // reads the key again
+	agy      *agyClient    // optional Antigravity CLI (agy) ACP backend
 }
 
 //go:generate go run gen.go
@@ -255,6 +267,9 @@ func fetch(ctx context.Context) catalog.Catalog {
 // subscription with its login in logins/<provider>, any other with
 // key(provider). Its error is a *Trouble.
 func Open(ctx context.Context, id string, key func(provider string) string, logins string) (Source, error) {
+	if _, ok := parseAgyModel(id); ok {
+		return openAgy(id)
+	}
 	cat := fetch(ctx)
 	pr, ok := own[id]
 	if !ok {
@@ -305,6 +320,9 @@ func ForKey(ctx context.Context, id string) (name, model string, err error) {
 // way the Mainplane harness does: show tells the user what to open, and paste
 // gets what they paste back.
 func Login(ctx context.Context, id, logins string, show func(provider.Prompt), paste <-chan string) error {
+	if low := strings.ToLower(strings.TrimSpace(id)); low == "agy" || low == "antigravity" {
+		return loginAgy(ctx)
+	}
 	cat := fetch(ctx)
 	login, ok := provider.Logins[cat.Providers[id].Shape]
 	if !ok {
